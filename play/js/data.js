@@ -3,7 +3,7 @@ const DATA = {};
 
 // Every thing that can be carried. price = 0 means it is an ingredient.
 DATA.items = {
-  wheat:    { name: 'Wheat' },        berry:    { name: 'Berries', price: 5 }, egg: { name: 'Eggs', price: 9 },
+  wheat:    { name: 'Wheat' },        berry:    { name: 'Berries' }, egg: { name: 'Eggs' },
   rice:     { name: 'Rice' },         yuzu:     { name: 'Yuzu' },        tea:    { name: 'Tea leaves' },  honey: { name: 'Honey' },
   cocoa:    { name: 'Cocoa' },        milk:     { name: 'Milk' },        cinnamon: { name: 'Cinnamon' },
   sugar:    { name: 'Sugar cane' },   coconut:  { name: 'Coconut' },     mango:  { name: 'Mango' },       starfruit: { name: 'Starfruit' },
@@ -37,21 +37,21 @@ DATA.levels = [
   {
     key: 'pond', name: 'Willow Pond', blurb: 'A sleepy pond, one oven and a lot of hungry neighbours.',
     B: { x0: -12, x1: 12, z0: -9.5, z1: 9.5 }, inside: { x0: -6.9, x1: 12 }, door: [4, 7.4],
-    start: [-6, 1.4], grant: 20, spawn: 3.8,
+    start: [-6, -1.6], grant: 30, spawn: 3.8,
     theme: { sky: '#bfe8ee', ground: '#8cc968', path: '#ead9ab', floorA: '#ffe9c4', floorB: '#ffdca6', wall: '#ff9b85', trim: '#fff6e5', soil: '#a86f45', leaf: '#4f9d55', sun: '#fff1d0', amb: '#d9f2ff', decor: 'willow', fx: 'petal' },
-    built: ['berry1'],
-    // Berries and eggs go straight from the patch to the stand. Ovens come later.
+    built: ['wheat1'],
+    // Only baked goods are sold. Wheat, berries and eggs are what the ovens eat.
     st: [
-      grow('berry1', 'berry', -9, -0.4), grow('berry2', 'berry', -9, 3.2), grow('hen1', 'egg', -9, -4), grow('wheat1', 'wheat', -9, -7.6), grow('wheat2', 'wheat', -9, 6.8),
-      shelf('stand1', 'berry', -4.6, -0.4), shelf('stand2', 'egg', -4.6, -4), shelf('shelf1', 'bread', -0.4, -4), shelf('shelf2', 'tart', 3.8, -4), shelf('shelf3', 'cupcake', 3.8, -0.4), shelf('shelf4', 'berry', -0.4, -0.4),
+      grow('wheat1', 'wheat', -9, -4), grow('berry1', 'berry', -9, -7.6), grow('hen1', 'egg', -9, -0.4), grow('wheat2', 'wheat', -9, 3.2), grow('berry2', 'berry', -9, 6.8),
+      shelf('shelf1', 'bread', -4.6, -4), shelf('shelf2', 'tart', -0.4, -4), shelf('shelf3', 'cupcake', 3.8, -4), shelf('stand1', 'bread', -4.6, -0.4), shelf('stand2', 'tart', -0.4, -0.4), shelf('shelf4', 'cupcake', 3.8, -0.4),
       make('oven1', 'bread', { wheat: 1 }, -4.4, -7.8), make('oven2', 'tart', { berry: 1, wheat: 1 }, 0.4, -7.8), make('oven3', 'cupcake', { egg: 1, wheat: 1 }, 5.2, -7.8),
       reg('reg1', -4.2, 3.2, [1, 0]), reg('reg2', -4.2, 6.4, [1, 0]),
       cashier('cash1', 'reg1', -5.95, 3.2), cashier('cash2', 'reg2', -5.95, 6.4),
       helper('help1', -1.4, 1.35), helper('help2', 1.2, 1.35), helper('help3', 3.8, 1.5),
       tub(9.2, -7.2), goal('balloon', 9.2, -0.6),
     ],
-    bin: [-5.2, 8.7],
-    pads: [['stand1', 10], ['reg1', 10], ['berry2', 25], ['hen1', 40], ['stand2', 30], ['cash1', 60], ['wheat1', 50], ['oven1', 80], ['shelf1', 60], ['help1', 110], ['shelf4', 90], ['oven2', 160], ['shelf2', 130], ['tub', 110], ['help2', 220], ['reg2', 200], ['oven3', 300], ['shelf3', 240], ['cash2', 280], ['wheat2', 260], ['help3', 420], ['goal', 900]],
+    bin: [-6.2, 8.7],
+    pads: [['oven1', 10], ['shelf1', 10], ['reg1', 10], ['stand1', 45], ['cash1', 60], ['berry1', 60], ['oven2', 90], ['shelf2', 70], ['help1', 110], ['wheat2', 100], ['hen1', 120], ['oven3', 170], ['shelf3', 130], ['tub', 110], ['help2', 220], ['stand2', 180], ['reg2', 220], ['berry2', 220], ['shelf4', 260], ['cash2', 280], ['help3', 420], ['goal', 900]],
     ducks: [[11, 8.4, 5], [-11.3, 8.8, 10], [11, -8.7, 15]],
   },
   {

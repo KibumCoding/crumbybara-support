@@ -11,14 +11,17 @@
   const snd = (n, o) => Sound.play(n, o), floatAt = (x, y, z, t, k) => { const s = View.screen(x, y, z); if (s[0] > -40 && s[0] < innerWidth + 40 && s[1] > 0 && s[1] < innerHeight) UI.float(s[0], s[1], t, k); };
   const quiet = () => !playing;
   let hush = {}; const often = (k, ms) => { const n = performance.now(); if (hush[k] && n - hush[k] < ms) return false; hush[k] = n; return true; };
+  let hotTold = false;
   const on = {
     move(m) { View.onMove(m); if (m.who === 'player') snd(m.to === w.player ? 'pick' : 'drop', { i: m.i }); else if (m.who === 'customer' && often('cm', 120)) snd('serve'); },
     build({ s }) { View.onBuild(s); snd(s.kind === 'cashier' || s.kind === 'helper' ? 'hire' : 'build'); const T = { cashier: ['Cashier hired', 'Slow, steady, never drops a coin.'], helper: ['Helper hired', 'An otter in an apron. Say hi.'], tub: ['Hot tub open', 'Serve visitors to warm it up, then hop in.'], reg: ['New till', 'Two lines beat one.'] }[s.kind]; if (T && s.id !== 'reg1' && s.id !== 'cash1') UI.toast({ title: T[0], text: T[1], kind: 'build', icon: 'star' }); save(); },
     pay({ pad }) { View.onPay(pad); if (often('pay', 70)) snd('pay'); },
     broke({ pad }) { if (often('broke', 4000)) { snd('deny'); floatAt(pad.x, 1, pad.z, 'Need more coins', 'bad'); } },
     cash({ s, n }) { View.onCash(s, n); for (let i = 0; i < Math.min(8, 2 + Math.log2(n)); i++) setTimeout(snd, i * 45, 'coin'); floatAt(s.x, 1.8, s.z, '+' + UI.money(n), 'coin'); },
-    baked({ s }) { if (often('ding', 260)) snd('ding'); },
-    sale({ c, pay, happy }) { View.face(c, happy ? 'happy' : 'sad'); if (often('sale', 90)) snd(happy ? 'happy' : 'serve'); if (c.vip || c.wasVip) { floatAt(c.x, 2.4, c.z, '+' + UI.money(pay), 'star'); if (c.vip) { View.burst(c.x, 1.4, c.z, 24, ['#ffd35c', '#fff3c9'], 5); } } },
+    hot({ s }) { snd('happy'); floatAt(s.x, 2.2, s.z, 'Hot! +50%', 'star'); View.burst(s.x, 1.5, s.z, 12, ['#ffb14a', '#ffe08a'], 3); if (!hotTold && w.i === 0 && !p.levels[0].done) { hotTold = true; UI.toast({ title: 'Hot goods sell for 50% more', text: 'Grab them while they steam, then run to the shelf.', kind: 'build', icon: s.item }); } },
+    gold({ s, n }) { snd('upgrade'); for (let i = 0; i < 6; i++) setTimeout(snd, 120 + i * 45, 'coin'); View.burst(s.x, 1.5, s.z, 34, ['#ffd35c', '#fff3c9', '#ffb14a'], 6); floatAt(s.x, 2.6, s.z, 'Golden bake! +' + UI.money(n), 'star'); },
+    baked({ s }) { View.bump(s.id, 1.6); if (s.gold) { snd('vip'); View.burst(s.x, 1.8, s.z, 18, ['#ffd35c', '#fff3c9'], 4); } if (often('ding', 260)) snd('ding'); },
+    sale({ c, pay, happy }) { View.face(c, happy ? 'happy' : 'sad'); if (often('sale', 90)) snd(happy ? 'happy' : 'serve'); if (c.vip || c.wasVip) { floatAt(c.x, 2.4, c.z, '+' + UI.money(pay), 'star'); if (c.vip) { View.burst(c.x, 1.4, c.z, 24, ['#ffd35c', '#fff3c9'], 5); } } else if (often('sf', 350)) floatAt(c.x, 2, c.z, '+' + UI.money(pay), c.hot ? 'star' : 'coin'); },
     sad({ c }) { View.face(c, 'sad'); if (often('sad', 800)) snd('sad'); },
     vip() { snd('vip'); UI.toast({ title: 'A food critic is here', text: 'Fill the big order in time for triple pay.', kind: 'vip', icon: 'star' }); },
     vipLate({ c }) { View.face(c, 'sad'); snd('sad'); UI.toast({ title: 'The critic left', text: 'Another one will come. Breathe.', kind: 'vip' }); },
@@ -108,7 +111,7 @@
   // ---- HUD ----
   let hint = null; const LOUD = ['goose', 'parcel', 'nap', 'jam', 'tub']; // the arrow teaches the first steps, then only points at surprises
   function sync() {
-    hint = playing ? w.advise() : null; const calm = !w.settled(), teach = !w.L.st.some(s => s.kind === 'make' && w.by[s.id]) && w.S.bought.length < 5; if (hint && !teach && !LOUD.includes(hint.why) && !(hint.why === 'pad' && calm)) hint = null; if (hint && hint.stay) hint = null; const q = p.quest, cost = w.pads().find(d => d.left > 0);
+    hint = playing ? w.advise() : null; const calm = !w.settled(), teach = w.i === 0 && p.season === 0 && w.S.bought.length < 7 && p.stats.served < 12; if (hint && !teach && !LOUD.includes(hint.why) && !(hint.why === 'pad' && calm)) hint = null; if (hint && hint.stay) hint = null; const q = p.quest, cost = w.pads().find(d => d.left > 0);
     UI.sync({ coins: Math.floor(p.coins), stars: p.stars, rate: w.S.rate, level: p.level, levelName: w.L.name, built: w.S.bought.length, total: totalOf(p.level), tub: !!w.by.tub, zen: w.by.tub ? p.zen : 0, zenLeft: w.zenLeft, rush: w.rush, vip: w.vipLeft(), streak: w.streak, tip: Math.round((w.tip() - 1) * 100), boost: p.boost, todo: (giftReady() ? 1 : 0) + (Sim.allDone(p) ? 1 : 0),
       quest: q ? { text: w.questText(), n: Math.min(q.n, q.goal), goal: q.goal, reward: q.stars, coins: q.coins } : null, calm, goals: !calm || p.level > 0, map: p.level > 0 || p.levels[0].done, hint: hint ? hint.text : cost ? '' : Sim.allDone(p) ? `Season ${p.season + 2} is ready in Goals` : w.S.done && !(p.levels[p.level + 1] || {}).done ? 'All built here. The map has a new bakery' : '', carry: w.player.carry.length, carryCap: w.carryCap(), ducks: w.S.ducks.length, affordable: affordable() });
   }

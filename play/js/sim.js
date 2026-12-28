@@ -66,6 +66,7 @@ const Sim = (() => {
 
   const stock = s => s.kind === 'make' ? s.out : s.n; // finished goods waiting at a patch or an oven
 
+  const HOT_OVEN = 7, HOT_CARRY = 8, HOT_SHELF = 14;
   class World {
     constructor(profile, emit = () => {}, rand = Math.random) {
       this.p = profile; this.i = profile.level; this.L = D.levels[this.i]; this.S = profile.levels[this.i]; this.emit = emit; this.rand = rand;
@@ -73,7 +74,7 @@ const Sim = (() => {
       this.zenLeft = 0; this.soak = 0; this.rush = 0; this.rushT = 110 + rand() * 50; this.vipT = 90 + rand() * 40; this.earnWin = 0; this.earnT = 0;
       this.fussT = 45; this.fussLast = ''; this.goose = null; this.parcel = null; this.streak = 0;
       if (!this.S.visited) { this.S.visited = true; profile.coins += Math.round(this.L.grant * costMul(profile)); }
-      this.player = { kind: 'player', x: this.L.start[0], z: this.L.start[1], a: Math.PI, v: 0, carry: [], cool: 0, still: 0 };
+      this.player = { kind: 'player', x: this.L.start[0], z: this.L.start[1], a: Math.PI, v: 0, carry: [], cool: 0, still: 0, hot: 0 }; this.bakes = 0;
       this.bin = { id: 'bin', kind: 'bin', x: this.L.bin[0], z: this.L.bin[1], w: 0.8, d: 0.8, solid: true };
       for (const id of [...this.L.built, ...this.S.bought]) this.addStation(id, true);
       this.buildNav(); this.newQuest(false);
@@ -87,8 +88,8 @@ const Sim = (() => {
       const d = this.def(id); if (!d || this.by[id]) return;
       const s = { ...d }; this.by[id] = s; this.stations.push(s);
       if (s.kind === 'grow') { s.n = quiet ? 4 : 3; s.t = 0; }
-      if (s.kind === 'make') { s.inp = {}; for (const k in s.need) s.inp[k] = 0; s.out = 0; s.prog = 0; s.busy = false; }
-      if (s.kind === 'shelf') s.n = 0;
+      if (s.kind === 'make') { s.inp = {}; for (const k in s.need) s.inp[k] = 0; s.out = 0; s.prog = 0; s.busy = false; s.hot = 0; s.gold = false; }
+      if (s.kind === 'shelf') { s.n = 0; s.hot = 0; }
       if (s.kind === 'reg') { s.queue = []; s.pile = id === 'reg1' ? this.S.pile : 0; s.prog = 0; s.staff = false; }
       if (s.kind === 'cashier') this.by[s.reg] && (this.by[s.reg].staff = true);
       if (s.kind === 'helper') this.helpers.push({ kind: 'helper', id: this.nextId++, x: s.x, z: s.z, a: 0, v: 0, carry: [], cool: 0, job: null, path: null, idle: 0 });
@@ -177,14 +178,19 @@ const Sim = (() => {
     take(a, s, cap) {
       if (a.carry.length >= cap) return false;
       if (s.kind === 'grow' && s.n > 0) { s.n--; a.carry.push(s.item); this.emit('move', { item: s.item, from: s, slot: s.n, to: a, i: a.carry.length - 1, who: a.kind }); return true; }
-      if (s.kind === 'make' && s.out > 0) { s.out--; a.carry.push(s.item); this.emit('move', { item: s.item, from: s, slot: s.out, to: a, i: a.carry.length - 1, who: a.kind }); return true; }
+      if (s.kind === 'make' && s.out > 0) { s.out--; a.carry.push(s.item); this.emit('move', { item: s.item, from: s, slot: s.out, to: a, i: a.carry.length - 1, who: a.kind }); if (a === this.player) this.fresh(s); return true; }
       return false;
+    }
+    // Hot from the oven: carry it to the shelf before it cools and it sells for half as much again. Only the baker can do this, helpers are too slow.
+    fresh(s) {
+      if (s.hot > 0) this.player.hot = HOT_CARRY;
+      if (s.gold) { s.gold = false; const n = Math.round(this.price(s.item) * 6); this.earn(n); this.emit('gold', { s, n }); }
     }
     wants(s, item) { return s.kind === 'shelf' ? s.item === item && s.n < SHELF_CAP : s.kind === 'make' ? item in s.need && s.inp[item] < IN_CAP : false; }
     drop(a, s) {
       for (let i = a.carry.length - 1; i >= 0; i--) {
         const it = a.carry[i]; if (!this.wants(s, it)) continue;
-        a.carry.splice(i, 1); const slot = s.kind === 'shelf' ? s.n++ : s.inp[it]++;
+        a.carry.splice(i, 1); if (a === this.player && s.kind === 'shelf' && a.hot > 0) { const was = s.hot > 0; s.hot = HOT_SHELF; if (!was) this.emit('hot', { s }); } const slot = s.kind === 'shelf' ? s.n++ : s.inp[it]++;
         this.emit('move', { item: it, from: a, slot: i, to: s, i: slot, who: a.kind }); return true;
       }
       return false;
@@ -209,19 +215,23 @@ const Sim = (() => {
     }
 
     pushOut(a) {
-      const R = 0.45, B = this.L.B;
+      const R = 0.45, B = this.L.B, X0 = B.x0 + 0.6, X1 = B.x1 - 0.6, Z0 = B.z0 + 0.7, Z1 = B.z1 - 0.7;
       for (let pass = 0; pass < 3; pass++) for (const s of this.solids()) {
-        const hx = s.w / 2 + R, hz = s.d / 2 + R, dx = a.x - s.x, dz = a.z - s.z; if (Math.abs(dx) >= hx || Math.abs(dz) >= hz) continue;
-        const cx = clamp(dx, -s.w / 2, s.w / 2), cz = clamp(dz, -s.d / 2, s.d / 2), ex = dx - cx, ez = dz - cz, l = Math.hypot(ex, ez);
-        if (l > 1e-6) { if (l < R) { a.x = s.x + cx + ex / l * R; a.z = s.z + cz + ez / l * R; } }
-        else if (hx - Math.abs(dx) < hz - Math.abs(dz)) a.x = s.x + (dx < 0 ? -hx : hx); else a.z = s.z + (dz < 0 ? -hz : hz);
+        // no room to stand between a station and the wall: the station reaches the wall, so nobody gets wedged behind it
+        let x0 = s.x - s.w / 2, x1 = s.x + s.w / 2, z0 = s.z - s.d / 2, z1 = s.z + s.d / 2;
+        if (x0 - R < X0) x0 = -99; if (x1 + R > X1) x1 = 99; if (z0 - R < Z0) z0 = -99; if (z1 + R > Z1) z1 = 99;
+        if (a.x <= x0 - R || a.x >= x1 + R || a.z <= z0 - R || a.z >= z1 + R) continue;
+        const cx = clamp(a.x, x0, x1), cz = clamp(a.z, z0, z1), ex = a.x - cx, ez = a.z - cz, l = Math.hypot(ex, ez);
+        if (l > 1e-6) { if (l < R) { a.x = cx + ex / l * R; a.z = cz + ez / l * R; } continue; }
+        const l0 = a.x - x0, l1 = x1 - a.x, l2 = a.z - z0, l3 = z1 - a.z, k = Math.min(l0, l1, l2, l3);
+        if (k === l0) a.x = x0 - R; else if (k === l1) a.x = x1 + R; else if (k === l2) a.z = z0 - R; else a.z = z1 + R;
       }
-      a.x = clamp(a.x, B.x0 + 0.6, B.x1 - 0.6); a.z = clamp(a.z, B.z0 + 0.7, B.z1 - 0.7);
+      a.x = clamp(a.x, X0, X1); a.z = clamp(a.z, Z0, Z1);
     }
     carryCap() { return upVal(this.p, 'carry'); }
     speed() { return upVal(this.p, 'speed') * (this.zenLeft > 0 ? 1.35 : 1); }
     stepPlayer(dt) {
-      const p = this.player; p.cool -= dt;
+      const p = this.player; p.cool -= dt; p.hot = Math.max(0, p.hot - dt);
       if (this.soak > 0) { this.soak -= dt; p.v = 0; if (this.soak <= 0) { this.zenLeft = 20; p.x = this.soakFrom[0]; p.z = this.soakFrom[1]; this.pushOut(p); this.quest('zen', 1); this.emit('zen'); } return; }
       let { x, y } = this.input; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
       const sp = this.speed(), ox = p.x, oz = p.z;
@@ -253,10 +263,11 @@ const Sim = (() => {
     stepStations(dt) {
       const k = upVal(this.p, 'oven', this.i) * this.today('oven');
       for (const s of this.stations) {
+        if (s.hot > 0) s.hot = Math.max(0, s.hot - dt);
         if (s.kind === 'grow') { if (s.fed > 0) s.fed -= dt; if (s.n < GROW_CAP) { s.t += dt * k * (s.fed > 0 ? 3 : 1); const T = D.growTime[s.item]; if (s.t >= T) { s.t -= T; s.n++; } } else s.t = 0; s.grow01 = s.t / D.growTime[s.item]; }
         else if (s.kind === 'make') {
           if (!s.busy && s.out < OUT_CAP && Object.keys(s.need).every(i => s.inp[i] >= s.need[i])) { s.busy = true; s.prog = 0; for (const i in s.need) s.inp[i] -= s.need[i]; }
-          if (s.busy && !(s.jam > 0)) { s.prog += dt * k / D.bakeTime[s.item]; if (s.prog >= 1) { s.busy = false; s.prog = 0; s.out++; this.emit('baked', { s }); } }
+          if (s.busy && !(s.jam > 0)) { s.prog += dt * k / D.bakeTime[s.item]; if (s.prog >= 1) { s.busy = false; s.prog = 0; s.out++; s.hot = HOT_OVEN; this.bakes++; if (!s.gold && (this.bakes === 5 && !this.settled() || this.rand() < 0.04)) s.gold = true; this.emit('baked', { s }); } }
         } else if (s.kind === 'reg') this.stepReg(s, dt);
       }
     }
@@ -267,8 +278,8 @@ const Sim = (() => {
       if (!this.manned(s)) return;
       s.prog += dt / (0.3 + 0.16 * c.carry.length) * (s.staff && !(s.nap > 0) ? 0.8 : 1.25);
       if (s.prog < 1) return;
-      s.prog = 0; s.queue.shift(); let pay = 0; for (const it of c.carry) pay += this.price(it);
-      const happy = c.waited < 14 || c.vip; if (happy) { pay *= 1.2 * this.tip(); this.streak++; this.p.stats.bestStreak = Math.max(this.p.stats.bestStreak, this.streak); if (this.streak % 10 === 0) this.emit('streak', { n: this.streak, c }); } else { if (this.streak >= 5) this.emit('streakEnd', { n: this.streak }); this.streak = 0; } if (this.zenLeft > 0) pay *= 2; if (c.vip) { pay *= 3; this.p.stars += 1; }
+      s.prog = 0; s.queue.shift(); let pay = 0; for (const it of c.carry) pay += this.price(it); pay += c.hot || 0;
+      const happy = c.waited < 14 || c.vip || c.hot > 0; if (happy) { pay *= 1.2 * this.tip(); this.streak++; this.p.stats.bestStreak = Math.max(this.p.stats.bestStreak, this.streak); if (this.streak % 10 === 0) this.emit('streak', { n: this.streak, c }); } else { if (this.streak >= 5) this.emit('streakEnd', { n: this.streak }); this.streak = 0; } if (this.zenLeft > 0) pay *= 2; if (c.vip) { pay *= 3; this.p.stars += 1; }
       pay = Math.round(pay); this.earnWin += pay; if (this.p.boost > 0) pay *= 2; s.pile += pay;
       this.p.stats.served++; this.p.stats.sold += c.carry.length; this.quest('serve', 1); for (const it of c.carry) { this.quest('sell', 1, it); this.sell(it); }
       this.daily('serve', 1); this.daily('sell', c.carry.length); if (c.vip) this.daily('vip', 1); else if (happy) this.daily('happy', 1);
@@ -304,7 +315,7 @@ const Sim = (() => {
           if (!c.spot) { const opts = this.shelvesFor(w.item); c.shelf = opts.sort((a, b) => (b.n > 0) - (a.n > 0) || Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z))[0]; c.spot = this.spotFor(c, c.shelf, this.customers.filter(o => o !== c && o.state === 'shop' && o.shelf === c.shelf).map(o => o.spot)); this.goTo(c, ...c.spot); }
           if (this.walk(c, dt, sp)) {
             c.a = turn(c.a, Math.atan2(c.shelf.x - c.x, c.shelf.z - c.z), dt * 10);
-            if (c.cool <= 0) { if (c.shelf.n > 0) { c.shelf.n--; c.carry.push(w.item); c.cool = 0.32; this.emit('move', { item: w.item, from: c.shelf, slot: c.shelf.n, to: c, i: c.carry.length - 1, who: 'customer' }); if (--w.n <= 0) { c.list.shift(); c.spot = null; } this.emit('want', { c }); }
+            if (c.cool <= 0) { if (c.shelf.n > 0) { c.shelf.n--; c.carry.push(w.item); if (c.shelf.hot > 0) c.hot = (c.hot || 0) + this.price(w.item) * 0.5; c.cool = 0.32; this.emit('move', { item: w.item, from: c.shelf, slot: c.shelf.n, to: c, i: c.carry.length - 1, who: 'customer' }); if (--w.n <= 0) { c.list.shift(); c.spot = null; } this.emit('want', { c }); }
               else { c.waited += dt; c.hold = (c.hold || 0) + dt; const other = this.shelvesFor(w.item).find(s => s !== c.shelf && s.n > 0); if (other) c.spot = null; else if (!c.vip && c.hold > (this.i ? 45 : 70)) { c.hold = 0; c.list.shift(); c.spot = null; this.emit('want', { c }); } } }
           }
         } else if (c.state === 'queue') { if (this.walk(c, dt, sp)) { c.atSpot = true; c.waited += dt; c.a = turn(c.a, Math.atan2(c.reg.x - c.x, c.reg.z - c.z), dt * 10); } else c.atSpot = false; }

@@ -70,7 +70,7 @@ const View = (() => {
   const badges = new Map(); let maxB = null;
   function badge(s, y) {
     let b = badges.get(s.id); if (!b) { b = board(256, 96); b.o.scale.set(1.3, 0.49, 1); b.o.renderOrder = 7; root.add(b.o); badges.set(s.id, b); }
-    b.o.position.set(s.x, y, s.z); const key = s.n + '|' + s.item; if (b.key === key) return; b.key = key; const g = b.g; g.clearRect(0, 0, 256, 96); g.fillStyle = s.n ? '#ffffff' : '#ff6b5e'; rr(g, 6, 8, 244, 80, 38); g.fill();
+    b.o.position.set(s.x, y, s.z); const hot = s.hot > 0 && s.n > 0, key = s.n + '|' + s.item + hot; if (b.key === key) return; b.key = key; const g = b.g; g.clearRect(0, 0, 256, 96); g.fillStyle = hot ? '#ffb14a' : s.n ? '#ffffff' : '#ff6b5e'; rr(g, 6, 8, 244, 80, 38); g.fill();
     if (img[s.item] && img[s.item].width) g.drawImage(img[s.item], 14, 10, 76, 76); g.font = `900 50px ${FONT}`; g.textAlign = 'center'; g.fillStyle = s.n ? '#4a3024' : '#ffffff'; g.fillText(s.n + '/' + Sim.SHELF_CAP, 164, 66); b.tex.needsUpdate = true;
   }
   function maxTag(P, full) {
@@ -121,13 +121,14 @@ const View = (() => {
 
   // ---- sim events ----
   function onMove(m) {
-    if (!root) return; const from = V(0, 0, 0); slotPos(m.from, m.slot, m.item, from); fly(m.item, from, m.to, m.i, { d: m.who === 'player' ? 0.24 : 0.3 });
+    if (!root) return; const from = V(0, 0, 0); slotPos(m.from, m.slot, m.item, from); bump(m.from.id, 0.7); bump(m.to.id, 1); if (m.to.kind === 'player') playerV.hit = 1; fly(m.item, from, m.to, m.i, { d: m.who === 'player' ? 0.24 : 0.3 });
   }
+  function bump(id, k) { const e = st.get(id); if (e && e.v) { e.hit = 1; e.amp = k; } }
   function onBuild(s) { addStation(s, true); burst(s.x, 1, s.z, 26, ['#ffd35c', '#ff7d86', '#6fd0c0', '#ffffff'], 5); shake = 0.22; const p = pads.get(s.id); if (p) { scrap(p.b); pads.delete(s.id); } }
   function onCash(s, n) { const a = V(0, 0, 0); for (let i = 0; i < Math.min(26, 4 + n / Math.max(1, w.price(level.st.find(q => q.kind === 'shelf').item))); i++) { cashPos(s, i * 3 % PILE, a); fly('coin', a, w.player, 0, { d: 0.32, delay: i * 0.02, h: 1.7, s: 1.1, free: true }); } }
   let payT = 0; function onPay(p) { if (time - payT < 0.05) return; payT = time; fly('coin', playerV.base, null, 0, { d: 0.32, h: 1.2, end: V(p.x + (Math.random() - 0.5), 0.05, p.z + (Math.random() - 0.5)) }); }
   function burst(x, y, z, n, colors, sp = 4, o = {}) { for (let i = 0; i < n && parts.length < P_CAP; i++) { const a = Math.random() * 6.283, u = Math.random(); parts.push({ x, y, z, vx: Math.cos(a) * sp * u, vy: sp * (0.6 + Math.random() * 0.8), vz: Math.sin(a) * sp * u, g: o.g === undefined ? 12 : o.g, t: 0, d: o.d || 0.9, s: o.s || 0.16, c: colors[i % colors.length], grow: o.grow || 0 }); } }
-  function face(c, f) { const p = people.get(c.id); if (p) p.face = f; }
+  function face(c, f) { const p = people.get(c.id); if (p) { p.face = f; if (f === 'happy') p.hop = 1; } }
   function screen(x, y, z) { tmp.set(x, y, z).project(cam); return [(tmp.x + 1) / 2 * innerWidth, (1 - tmp.y) / 2 * innerHeight]; }
 
   // ---- people ----
@@ -138,14 +139,15 @@ const View = (() => {
   function release(p) { drop(p.m.group); drop(p.b.o); pools[p.kind].push(p.m); bubblePool.push(p.b); }
   function pose(m, a, e, dt) { m.group.position.set(a.x, 0, a.z); m.group.rotation.y = a.a; }
   function base(e, node, a, dt) { node.updateWorldMatrix(true, false); node.getWorldPosition(e.base); const k = Math.min(1, dt * 7), f = Math.min(1.6, a.v * 0.3); e.lean.x += (-Math.sin(a.a) * f - e.lean.x) * k; e.lean.z += (-Math.cos(a.a) * f - e.lean.z) * k; }
-  function stack(a, e, sc, rot) { const n = Math.max(0, a.carry.length - e.fly); for (let i = 0; i < n; i++) put(a.carry[i], carryPos(a, i, tmp), rot, sc); }
+  function stack(a, e, sc, rot) { const n = Math.max(0, a.carry.length - e.fly); for (let i = 0; i < n; i++) put(a.carry[i], carryPos(a, i, tmp), rot, i === n - 1 && e.hit > 0 ? sc * (1 + Math.sin(e.hit * Math.PI) * 0.3) : sc); }
+  function steam(x, y, z) { burst(x, y, z, 1, ['#ffffff', '#fff0d8'], 0.7, { g: -1.6, d: 1, s: 0.2, grow: 1 }); }
 
   function frame(dt, real, hint) {
     time += real; const g = w; for (const k in inst) inst[k].count = 0; world3.update(real, time);
     // player
     const P = g.player, sit = g.soak > 0 && st.get('tub') && st.get('tub').v; if (hatId !== g.p.hat) { hatId = g.p.hat; player.hat.clear(); player.hat.add(Models.hat(hatId)); }
     pose(player, P); if (title) player.group.rotation.y = 0.5 + Math.sin(time * 0.4) * 0.25; if (sit) { const q = sit.slots.sit; player.group.position.set(g.by.tub.x + q.x, q.y, g.by.tub.z + q.z); player.group.rotation.y = 0; if (Math.random() < 0.4) burst(g.by.tub.x, 1, g.by.tub.z, 1, ['#ffffff', '#d8f4f2'], 2, { g: -1, d: 1, s: 0.3 }); }
-    const cap = g.carryCap(); player.update(dt, Math.min(1, P.v / 6), P.carry.length / cap, g.zenLeft > 0); base(playerV, player.back, P, dt); stack(P, playerV, BIG, P.a); maxTag(P, P.carry.length >= cap);
+    const cap = g.carryCap(); player.update(dt, Math.min(1, P.v / 6), P.carry.length / cap, g.zenLeft > 0); base(playerV, player.back, P, dt); playerV.hit = Math.max(0, (playerV.hit || 0) - real * 6); stack(P, playerV, BIG, P.a); if (P.hot > 0 && P.carry.length && Math.random() < real * 10) steam(playerV.base.x, playerV.base.y + 0.5, playerV.base.z); maxTag(P, P.carry.length >= cap);
     if (g.zenLeft > 0 && P.v > 1 && Math.random() < 0.5) burst(P.x, 0.3, P.z, 1, ['#ffd35c', '#ffb3c0', '#b8f0e6'], 1.2, { g: 1, d: 0.7, s: 0.2 });
     // ducklings follow in a line
     const L = trail[0]; if (!L || Math.hypot(L[0] - P.x, L[1] - P.z) > 0.18) { trail.unshift([P.x, P.z]); if (trail.length > 60) trail.pop(); }
@@ -154,17 +156,18 @@ const View = (() => {
     for (const e of st.values()) {
       const s = e.s, v = e.v; if (e.pop < 1) { e.pop = Math.min(1, e.pop + real * 2.6); const k = e.pop, y = 1 + Math.sin(k * Math.PI * 2.4) * (1 - k) * 0.35; const o = v ? v.group : e.m && e.m.group; if (o) o.scale.set(k < 0.3 ? k / 0.3 : 2 - y, Math.max(0.02, k < 0.3 ? k / 0.3 : y), k < 0.3 ? k / 0.3 : 2 - y); }
       if (e.m) { const z = s.nap > 0; e.m.update(z ? 0 : dt, 0, false); e.m.group.rotation.z = z ? 0.16 : 0; snooze(s, z, 1.5); continue; } if (!v) continue;
+      if (e.pop >= 1 && e.hit > 0) { e.hit = Math.max(0, e.hit - real * 5); const q = Math.sin(e.hit * Math.PI) * 0.055 * e.amp; v.group.scale.set(1 + q, 1 - q * 1.5, 1 + q); }
       if (s.kind === 'grow') { v.update(dt, s); for (let i = 0; i < Math.min(8, s.n - Math.min(e.fly, s.n)); i++) put(s.item, at(s, v.slots.items[i], tmp), i * 1.3, 1.15); if (s.n < 8 && s.grow01 > 0.15) put(s.item, at(s, v.slots.items[s.n], tmp), s.n * 1.3, 1.15 * s.grow01); const f = DATA.feed[s.item]; if (f) { need(s, !(s.fed > 0) && s.n < 5 && P.carry.includes(f) ? [{ item: f, n: 1 }] : null, 1.7); if (s.fed > 0 && Math.random() < real * 4) burst(s.x + Math.random() * 2 - 1, 0.7, s.z + Math.random() - 0.5, 1, ['#ff8fa0', '#ffd35c'], 1, { g: -1, d: 0.9, s: 0.17 }); } }
-      else if (s.kind === 'shelf') { v.update(dt, s); const n = Math.max(0, s.n - e.fly); for (let i = 0; i < n; i++) put(s.item, at(s, v.slots.items[i], tmp), 0, 1.05); badge(s, 2.05); }
+      else if (s.kind === 'shelf') { v.update(dt, s); const n = Math.max(0, s.n - e.fly); for (let i = 0; i < n; i++) put(s.item, at(s, v.slots.items[i], tmp), 0, 1.05); badge(s, 2.05); if (s.hot > 0 && s.n && Math.random() < real * 9) steam(s.x + (Math.random() - 0.5) * 2, 1.1, s.z); }
       else if (s.kind === 'make') {
         v.update(dt, { busy: s.busy, prog01: s.prog }); for (const it in s.inp) { const n = s.inp[it] - (e.flyIn[it] || 0); for (let i = 0; i < n; i++) put(it, slotPos(s, i, it, tmp), i * 0.5, 0.72); }
-        for (let i = 0; i < s.out; i++) put(s.item, slotPos(s, i, s.item, tmp), 0, 1); const miss = !s.busy && s.out < 8 ? Object.keys(s.need).filter(i => s.inp[i] < s.need[i]).map(i => ({ item: i, n: 1 })) : []; need(s, miss.length ? miss : null, 2.5); bar(s, v, s.jam > 0 ? Math.min(1, s.fix / 0.8) : s.busy ? s.prog : -1); if (s.jam > 0) { need(s, [{ txt: '!', c: '#d64536' }], 2.5); if (Math.random() < real * 14) burst(s.x + (Math.random() - 0.5) * 0.8, 1.9, s.z, 1, ['#6d6470', '#928894'], 1, { g: -2, d: 1.2, s: 0.34, grow: 1 }); }
+        for (let i = 0; i < s.out; i++) put(s.item, slotPos(s, i, s.item, tmp), 0, 1); if (s.out && s.hot > 0 && Math.random() < real * 7) { slotPos(s, 0, s.item, tmp); steam(tmp.x, tmp.y + 0.3, tmp.z); } if (s.gold && Math.random() < real * 12) burst(s.x + (Math.random() - 0.5) * 1.6, 1.4, s.z + 0.5, 1, ['#ffd35c', '#fff3c9'], 1.4, { g: -0.5, d: 0.8, s: 0.17 }); const miss = !s.busy && s.out < 8 ? Object.keys(s.need).filter(i => s.inp[i] < s.need[i]).map(i => ({ item: i, n: 1 })) : []; need(s, s.gold ? [{ txt: '\u2605', c: '#f0a500' }] : miss.length ? miss : null, 2.5); bar(s, v, s.jam > 0 ? Math.min(1, s.fix / 0.8) : s.busy ? s.prog : -1); if (s.jam > 0) { need(s, [{ txt: '!', c: '#d64536' }], 2.5); if (Math.random() < real * 14) burst(s.x + (Math.random() - 0.5) * 0.8, 1.9, s.z, 1, ['#6d6470', '#928894'], 1, { g: -2, d: 1.2, s: 0.34, grow: 1 }); }
         if (s.busy && !(s.jam > 0) && Math.random() < real * 3) burst(s.x, 2, s.z, 1, ['#ffffff'], 0.8, { g: -1.4, d: 1.3, s: 0.24, grow: 1 });
       } else if (s.kind === 'reg') { v.update(dt, s); const n = pileN(s); for (let i = 0; i < n; i++) put('coin', cashPos(s, i, tmp), i, 1); }
       else if (s.kind === 'tub') v.update(dt, { ready: g.p.zen >= 1 }); else v.update(dt, s);
     }
     // customers + helpers
-    const seen = new Set(), asks = new Map(); for (const c of g.customers) { seen.add(c.id); const p = people.get(c.id) || person(c); pose(p.m, c); p.m.update(dt, Math.min(1, c.v / 3), c.carry.length > 0); base(p, p.m.hands, c, dt); stack(c, p, 0.9, c.a); const show = p.face ? [{ face: p.face }] : asking(c, asks) ? c.vip ? c.list : c.list.slice(0, 1) : null; p.b.o.visible = !!show && Math.abs(c.x) < level.B.x1 + 3; if (show) { drawBubble(p.b, show, c.vip ? 'vip' : ''); p.b.o.position.set(c.x, p.kind === 'heron' ? 2.25 : 1.62, c.z); } }
+    const seen = new Set(), asks = new Map(); for (const c of g.customers) { seen.add(c.id); const p = people.get(c.id) || person(c); pose(p.m, c); if (p.hop > 0) { p.hop = Math.max(0, p.hop - dt * 1.6); p.m.group.position.y = Math.abs(Math.sin(p.hop * Math.PI * 2)) * 0.4; } p.m.update(dt, Math.min(1, c.v / 3), c.carry.length > 0); base(p, p.m.hands, c, dt); stack(c, p, 0.9, c.a); const show = p.face ? [{ face: p.face }] : asking(c, asks) ? c.vip ? c.list : c.list.slice(0, 1) : null; p.b.o.visible = !!show && Math.abs(c.x) < level.B.x1 + 3; if (show) { drawBubble(p.b, show, c.vip ? 'vip' : ''); p.b.o.position.set(c.x, p.kind === 'heron' ? 2.25 : 1.62, c.z); } }
     for (const [id, p] of people) if (!seen.has(id)) { release(p); people.delete(id); }
     for (const h of g.helpers) { let e = helpers.get(h.id); if (!e) { e = { m: Models.animal('otter'), base: V(h.x, 1, h.z), lean: V(0, 0, 0), fly: 0 }; root.add(e.m.group); helpers.set(h.id, e); } pose(e.m, h); e.m.update(dt, Math.min(1, h.v / 3), h.carry.length > 0); base(e, e.m.hands, h, dt); stack(h, e, 0.9, h.a); const z = h.nap > 0; e.m.group.rotation.z = z ? 0.2 : 0; snooze(h, z, 1.6); if (h.pep > 0 && h.v > 1 && Math.random() < real * 14) burst(h.x, 0.25, h.z, 1, ['#ffd35c', '#ffffff'], 1, { g: 1, d: 0.5, s: 0.16 }); }
     const G = g.goose; if (G) { if (!gooseV) { gooseV = { m: Models.animal('goose'), base: V(G.x, 1, G.z), lean: V(0, 0, 0), fly: 0 }; root.add(gooseV.m.group); } pose(gooseV.m, G); gooseV.m.update(dt, Math.min(1, G.v / 4), G.state === 'shoo'); base(gooseV, gooseV.m.hands, G, dt); stack(G, gooseV, 0.7, G.a); if (G.state === 'shoo' && Math.random() < real * 16) burst(G.x, 0.8, G.z, 1, ['#ffffff'], 2, { g: 2, d: 0.9, s: 0.16 }); } else if (gooseV) { drop(gooseV.m.group); gooseV = null; }
@@ -192,5 +195,5 @@ const View = (() => {
     const yaw = title ? 0 : YAW, r = Math.cos(h) * d; cam.position.set(look.x + Math.sin(yaw) * r + (Math.random() - 0.5) * s, Math.sin(h) * d + (Math.random() - 0.5) * s, look.z + Math.cos(yaw) * r); cam.lookAt(look.x, title ? 1.35 : 0.4, look.z); sun.position.set(look.x - 9, 24, look.z + 9); sun.target.position.set(look.x, 0, look.z);
   }
   const redraw = () => { for (const e of pads.values()) e.b.key = ''; for (const b of [...needs.values(), ...badges.values()]) b.key = ''; for (const b of bubblePool) b.key = ''; for (const e of people.values()) e.b.key = ''; };
-  return { init, icons, setIcons, redraw, setWorld, frame, perf, onMove, onBuild, onCash, onPay, burst, face, screen, yaw: YAW, set title(v) { title = v; }, get info() { return { calls: ren.info.render.calls, tris: ren.info.render.triangles, geos: ren.info.memory.geometries, tex: ren.info.memory.textures, ratio, parts: parts.length, flights: flights.length }; } };
+  return { init, icons, setIcons, redraw, setWorld, frame, perf, onMove, onBuild, onCash, onPay, bump, burst, face, screen, yaw: YAW, set title(v) { title = v; }, get info() { return { calls: ren.info.render.calls, tris: ren.info.render.triangles, geos: ren.info.memory.geometries, tex: ren.info.memory.textures, ratio, parts: parts.length, flights: flights.length }; } };
 })();

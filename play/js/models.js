@@ -80,16 +80,16 @@ const Models = (() => {
       });
       b.add(soft(0.07, 0.22, 0.34, 0.06), '#e8574f', { x: -0.08, y: 0.108 });
     }],
-    berry: [0.3, b => {
-      b.add(soft(0.48, 0.17, 0.48, 0.05), '#5fc2b8', { y: 0.085 });
-      b.add(soft(0.5, 0.045, 0.5, 0.02), '#e9fffb', { y: 0.165 });
-      [[-0.12, -0.12, 0], [0.12, -0.12, 1], [-0.12, 0.12, 1], [0.12, 0.12, 0]].forEach(([x, z, blue]) => {
-        if (blue) for (const k of [-1, 1]) b.ball(0.072, k > 0 ? '#4a5fd0' : '#6a4fc0', { x: x + k * 0.045, y: 0.225, z: z + k * 0.04, seg: 7 });
-        else { b.cone(0.115, 0.23, '#ee3d5b', { x, y: 0.235, z, rx: 1.25, ry: x * 3, seg: 8 }); b.ball(0.1, '#ee3d5b', { x, y: 0.24, z: z - 0.05, seg: 7 }); b.cone(0.085, 0.05, LEAF, { x, y: 0.31, z: z - 0.11, rx: -0.6, seg: 5 }); }
+    berry: [0.3, b => { // an open wicker basket heaped with strawberries
+      b.cyl(0.25, 0.19, 0.16, '#d0924f', { y: 0.08, seg: 10 });
+      b.add(new T.TorusGeometry(0.245, 0.028, 5, 12), '#a86a35', { y: 0.16, rx: PI / 2 });
+      b.add(new T.TorusGeometry(0.215, 0.018, 5, 12), '#a86a35', { y: 0.075, rx: PI / 2 });
+      [[0.13, 0.02, 0.2], [-0.05, 0.13, 0.2], [-0.11, -0.08, 0.2], [0.06, -0.13, 0.2], [0.01, 0.01, 0.27]].forEach(([x, z, y], i) => {
+        b.ball(0.095, i % 2 ? '#e02b48' : '#f23f58', { x, y, z, seg: 7, sy: 1.12 }); b.cone(0.06, 0.04, LEAF, { x, y: y + 0.1, z, seg: 5 });
       });
     }],
     egg: [0.28, b => {
-      b.add(soft(0.5, 0.13, 0.5, 0.05), '#a99bc9', { y: 0.065 });
+      b.add(soft(0.5, 0.13, 0.5, 0.05), '#c9a26b', { y: 0.065 });
       [[-0.115, -0.115, '#fff3df'], [0.115, -0.115, '#f3c08f'], [-0.115, 0.115, '#f3c08f'], [0.115, 0.115, '#fff3df']].forEach(([x, z, c]) => b.ball(0.105, c, { x, y: 0.19, z, seg: 9, sx: 1, sy: 1.28, sz: 1 }));
     }],
     rice: [0.3, b => { // a wooden measure heaped with grain
